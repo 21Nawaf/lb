@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Leaderboard</title>
+<style>
+body { background-color: #121212; font-family: 'Segoe UI', sans-serif; color: #fff; }
+.leaderboard-container { width: 450px; margin: 20px auto; background:#1e1e1e; border-radius:12px; padding:16px; box-shadow:0 4px 12px rgba(0,0,0,0.5); }
+.leaderboard-container h2 { text-align:center; margin-bottom:16px; color:#ffd700; font-weight:600; }
+.leaderboard { list-style:none; padding:0; margin:0; max-height:800px; overflow-y:auto; }
+.player { display:flex; justify-content:space-between; align-items:center; padding:8px 12px; margin-bottom:2px; border-radius:8px; background:#2a2a2a; transition: all 0.3s; }
+.player .icon { margin-right:8px; font-size:1.2em; }
+.player .name { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:500; }
+.player .points { font-weight:bold; color:#ffd700; }
+</style>
+</head>
+<body>
+<div class="leaderboard-container">
+  <h2 id="pointName">Points</h2>
+  <ul class="leaderboard" id="leaderboard"></ul>
+</div>
+
+<script>
+// ===== Configuration =====
+const totalPlayers = 50;
+const leaderboardEl = document.getElementById('leaderboard');
+const playerNames = Array(totalPlayers).fill('-');
+const playerPoints = Array(totalPlayers).fill('0');
+const rankIcons = ['🥇','🥈','🥉']; // Top 3 icons
+
+// ===== Generate leaderboard rows dynamically =====
+for (let i = 0; i < totalPlayers; i++) {
+  const li = document.createElement('li');
+  li.classList.add('player');
+  li.setAttribute('id', `row${i}`);
+  li.innerHTML = `<span class="icon">${rankIcons[i] || ''}</span><span class="name">${playerNames[i]}</span><span class="points">${playerPoints[i]}</span>`;
+  leaderboardEl.appendChild(li);
+}
+
+// ===== Helper: Update a row =====
+function updatePlayerRow(index, name, points) {
+  const row = document.getElementById(`row${index}`);
+  if (!row) return;
+
+  row.querySelector('.icon').textContent = rankIcons[index] || '';
+  row.querySelector('.name').textContent = name;
+  row.querySelector('.points').textContent = points;
+
+  playerNames[index] = name;
+  playerPoints[index] = points;
+}
+
+// ===== Initialize leaderboard =====
+for (let i = 0; i < totalPlayers; i++) {
+  updatePlayerRow(i, playerNames[i], playerPoints[i]);
+}
+
+// ===== WebSocket Setup =====
+const WS_ADDRESS = "ws://127.0.0.1:8080/"; // change to LAN IP if needed
+const ws = new WebSocket(WS_ADDRESS);
+
+ws.addEventListener("open", () => {
+  console.log(`Connected to Streamer.bot WebSocket at ${WS_ADDRESS}`);
+  ws.send(JSON.stringify({
+    request: "Subscribe",
+    id: "123",
+    events: { Raw: ["SubAction"] }
+  }));
+});
+
+ws.addEventListener("message", (event) => {
+  if (!event.data) return;
+  const data = JSON.parse(event.data);
+  if (!data.data || data.data.name !== "** Update Leaderboard **") return;
+
+  const args = data.data.arguments || {};
+
+  // Skip first place, update totalPlayers rows
+  for (let i = 1; i <= totalPlayers; i++) {
+    const name = args[`userName${i}`] || playerNames[i-1];
+    const points = args[`userValue${i}`] || playerPoints[i-1];
+    updatePlayerRow(i-1, name, points);
+  }
+
+  document.getElementById('pointName').textContent = args.valueName || 'Points';
+});
+</script>
+</body>
+</html>
